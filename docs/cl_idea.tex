@@ -1,0 +1,550 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.misc}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=green!40!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+\captionsetup{font=small,skip=4pt}
+\setlist{leftmargin=*,itemsep=2pt,topsep=3pt}
+\graphicspath{{figs/}{../results/final/}{../results/}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% ---------------------------------------------------------------- colours and styles for the network pictures
+\definecolor{old}{HTML}{257DE0}
+\definecolor{new}{HTML}{00A06B}
+\definecolor{cand}{HTML}{E5484D}
+\definecolor{edge}{HTML}{B5B5B5}
+\tikzset{
+  neuron/.style={circle,draw=black!70,line width=0.6pt,minimum size=5.2mm,inner sep=0pt,font=\scriptsize},
+  inp/.style={neuron,fill=black!8},
+  oldn/.style={neuron,fill=old!35},
+  candn/.style={neuron,fill=cand!45,draw=cand!80!black},
+  freen/.style={neuron,fill=white,draw=black!45,dashed},
+  newn/.style={neuron,fill=new!40,draw=new!70!black},
+  head/.style={rectangle,rounded corners=2pt,draw=black!70,line width=0.6pt,minimum width=9mm,minimum height=6mm,
+               font=\scriptsize,align=center},
+  e/.style={-{Latex[length=1.3mm]},draw=edge,line width=0.5pt},
+  eold/.style={-{Latex[length=1.3mm]},draw=old!55!black!60,line width=0.6pt},
+  enew/.style={-{Latex[length=1.5mm]},draw=new!80!black,line width=0.9pt},
+  ecut/.style={-{Latex[length=1.3mm]},draw=cand,line width=0.7pt,dashed},
+  efold/.style={-{Latex[length=1.8mm]},draw=cand!85!black,line width=1.1pt},
+  lab/.style={font=\scriptsize,align=center},
+}
+% coordinates: input i0..i2 at x=0, layer 1 a1..a4 at x=1.55, layer 2 b1..b3 at x=3.1, heads at x=4.65
+\newcommand{\placenet}[8]{% #1..#4 styles of a1..a4, #5..#7 styles of b1..b3, #8 = style of head 2
+  \foreach \i/\y in {0/1.0,1/0,2/-1.0} \node[inp] (i\i) at (0,\y) {$x$};
+  \node[#1] (a1) at (1.55,1.5) {1}; \node[#2] (a2) at (1.55,0.5) {2};
+  \node[#3] (a3) at (1.55,-0.5) {3}; \node[#4] (a4) at (1.55,-1.5) {4};
+  \node[#5] (b1) at (3.1,1.0) {1}; \node[#6] (b2) at (3.1,0) {2}; \node[#7] (b3) at (3.1,-1.0) {3};
+  \node[head,fill=old!20] (T1) at (4.75,0.6) {task 1};
+  \node[head,#8] (T2) at (4.75,-0.6) {task 2};
+}
+
+\title{Recycling the neurons of old tasks without their data\\[2pt] \large continual learning by re-routing redundant
+neurons under a per-task forgetting budget}
+\author{Concept note for choosing a thesis direction}
+\date{\today}
+
+\begin{document}
+\maketitle
+\vspace{-1.2em}
+
+\begin{abstract}
+A network that learns tasks one after another must \emph{keep} what it learned and \emph{find room} for what comes
+next. Methods that give each task its own neurons protect old tasks perfectly but run out of room, because they can
+only free neurons of the task just trained, while its data is still there. We propose to keep freeing neurons of
+\emph{old} tasks long after their data is gone. A neuron whose activity the other neurons can predict is removed and
+its contribution is \emph{re-routed} through the neurons that stay, using only a few summary statistics stored per
+task. The damage this does to every old task can be computed before it is done, so it can be charged to a
+\emph{forgetting allowance} that each task receives when it ends and that is never exceeded, however many tasks
+follow. Early experiments on a small benchmark support the three ingredients: re-routing frees far more neurons than
+deleting them, the predicted damage matches the measured one, and recycling old tasks' neurons keeps room available in
+small networks. The weak spot is plasticity: a method that keeps training all weights (GPM) learns new tasks better in
+narrow networks, at the price of much more forgetting. The next step we propose closes this gap with the same
+machinery: one forgetting budget per task, spent both on freeing neurons and on letting old neurons keep learning in
+directions old tasks do not use.
+\end{abstract}
+
+
+%======================================================================
+\section{The setting}
+%======================================================================
+
+Tasks arrive one after another (task 1, task 2, \dots), and once a task is over its data is gone. Every task has its
+own small output \emph{head}, and all tasks share the hidden layers (the \emph{trunk}). At test time we are told which
+task an input belongs to, so we know which head to read (the \emph{task-incremental} setting; without the task
+identity a separate mechanism would have to guess it). The number of tasks is not known in advance. Two things go
+wrong in this setting:
+\begin{itemize}
+  \item \textbf{Forgetting.} Training on task 2 changes the shared weights and task 1 gets worse.
+  \item \textbf{Running out of room.} Methods that avoid forgetting by freezing the parts of the network an old task
+        uses eventually have nothing left to train for new tasks.
+\end{itemize}
+
+%======================================================================
+\section{The idea and what is new}
+%======================================================================
+
+\paragraph{The gist.} After training, many neurons of a layer are redundant: their activity is (nearly) a linear
+combination of the activity of other neurons. Such a neuron can be removed without changing what the next layer
+receives, by letting the next layer read the combination instead. The removed neuron is then free and can be given to
+a new task. This works for neurons of \emph{any} old task, at any later time, because the combination can be computed
+from summary statistics of the old tasks' activations (averages and covariances), without their data. Every removal
+does a little damage, and that damage can be computed in closed form before it is done. So each old task can be given
+a fixed amount of damage it is allowed to suffer over its whole life, and the method frees neurons only while every
+task stays within its allowance.
+
+\paragraph{What is new, and what is borrowed.}
+\begin{itemize}
+  \item \textbf{New: freeing neurons of old tasks after their data is gone.} Methods that assign neurons to tasks
+        (CLNP~\cite{golkar2019clnp}, Eidetic Learning~\cite{dronen2025eidetic}, SPACE~\cite{saha2021space}) decide which
+        neurons to free right after a task, on that task's data, and then freeze the rest for good. Here a neuron of an
+        early task that becomes redundant much later can still be freed, from stored statistics alone.
+  \item \textbf{New: a per-task lifetime forgetting allowance.} Each task gets, when it ends, an allowance that is
+        released in shrinking portions over the following rounds; its total is finite and fixed in advance, without
+        knowing how many tasks will follow (\cref{sec:budget}).
+  \item \textbf{Borrowed: re-routing a removed neuron} through the neurons that stay is the compensation step of network
+        compression~\cite{srinivas2015datafree,kim2020neuronmerging,luo2017thinet,he2017channel}.
+  \item \textbf{Borrowed: the closed-form damage} of such a removal is the classical cost from Optimal Brain Surgeon and
+        its successors~\cite{hassibi1993obs,frantar2022obc}.
+  \item \textbf{Borrowed: the one-way rule} that lets new neurons read old ones but not the reverse, which makes
+        training a new task harmless to old ones, is the rule of CLNP and Eidetic Learning.
+\end{itemize}
+\noindent The contribution is the combination: compression's compensation and damage formula, turned into a
+continual-learning mechanism that recycles old tasks' neurons under an explicit forgetting budget per task.
+
+%======================================================================
+\section{Why it can work: trained layers are redundant}
+%======================================================================
+
+After training, the neurons of a layer are far from independent. Many of them can be predicted from the others: one
+neuron fires roughly like ``0.7 of neuron~1 plus 0.3 of neuron~2'', another is almost always off, another is a near copy
+of its neighbour. In the networks we trained, almost all of the variation of a layer lives in a much smaller number of
+directions than it has neurons, and the higher the layer, the fewer: in a trained 784--1024--512--256
+network, 99\,\% of each hidden layer's variance lies in 362, 85 and 13 directions respectively.
+
+The point is that \emph{the next layer only ever sees what a neuron does, never the neuron itself}. If neuron~4 always
+equals $0.7\,h_1 + 0.3\,h_2$, the next layer can stop listening to neuron~4 and listen a bit more to neurons~1 and~2
+instead, and nothing downstream changes. Neuron~4 is then free.
+
+%======================================================================
+\section{The method}
+%======================================================================
+
+\Cref{fig:merge} follows a tiny network (two hidden layers of 4 and 3 neurons) through one cycle.
+
+\begin{figure}[ht]
+\centering
+\makebox[\linewidth][c]{\begin{tikzpicture}[x=0.88cm,y=0.95cm]
+% ---------------------------------------------------------------- (a) after task 1
+\begin{scope}
+  \placenet{oldn}{oldn}{oldn}{oldn}{oldn}{oldn}{oldn}{freen,draw=black!35,text=black!40}
+  \foreach \i in {0,1,2} \foreach \a in {1,2,3,4} \draw[e] (i\i) -- (a\a);
+  \foreach \a in {1,2,3,4} \foreach \b in {1,2,3} \draw[eold] (a\a) -- (b\b);
+  \foreach \b in {1,2,3} \draw[eold] (b\b) -- (T1);
+  \node[lab,anchor=north] at (2.35,-2.05) {\textbf{(a) after task 1}\\every neuron belongs to task 1};
+\end{scope}
+% ---------------------------------------------------------------- (b) merge
+\begin{scope}[xshift=5.85cm]
+  \placenet{oldn}{oldn}{oldn}{candn}{oldn}{oldn}{candn}{freen,draw=black!35,text=black!40}
+  \foreach \i in {0,1,2} \foreach \a in {1,2,3,4} \draw[e] (i\i) -- (a\a);
+  \foreach \a in {1,2,3} \foreach \b in {1,2} \draw[eold] (a\a) -- (b\b);
+  \foreach \a in {1,2,3} \draw[eold] (a\a) -- (b3);
+  \foreach \b in {1,2,3} \draw[ecut] (a4) -- (b\b);
+  \draw[eold] (b1) -- (T1); \draw[eold] (b2) -- (T1); \draw[ecut] (b3) -- (T1);
+  \draw[efold] (a4.west) to[bend left=50] node[pos=0.5,fill=white,inner sep=0.6pt,lab,text=cand!85!black] {$\times0.3$} (a2.west);
+  \draw[efold] (a4.west) to[bend left=62,looseness=1.3] node[pos=0.5,fill=white,inner sep=0.6pt,lab,text=cand!85!black] {$\times0.7$} (a1.west);
+  \node[lab,anchor=north] at (2.35,-2.05) {\textbf{(b) merge:} $h_4 \approx 0.7\,h_1 + 0.3\,h_2$\\
+     readers of neuron 4 move its weight\\onto neurons 1 and 2 ($\times0.7$, $\times0.3$)};
+\end{scope}
+% ---------------------------------------------------------------- (c) task 2
+\begin{scope}[xshift=11.7cm]
+  \placenet{oldn}{oldn}{oldn}{newn}{oldn}{oldn}{newn}{fill=new!30,draw=new!70!black}
+  \foreach \i in {0,1,2} \foreach \a in {1,2,3} \draw[e] (i\i) -- (a\a);
+  \foreach \i in {0,1,2} \draw[enew] (i\i) -- (a4);
+  \foreach \a in {1,2,3} \foreach \b in {1,2} \draw[eold] (a\a) -- (b\b);
+  \foreach \a in {1,2,3,4} \draw[enew] (a\a) -- (b3);
+  \draw[eold] (b1) -- (T1); \draw[eold] (b2) -- (T1);
+  \foreach \b in {1,2,3} \draw[enew] (b\b) -- (T2);
+  \draw[-{Latex[length=1.3mm]},cand,dotted,line width=0.9pt] (a4) -- node[pos=0.42,fill=white,inner sep=0.6pt,lab,text=cand] {never} (b2);
+  \node[lab,anchor=north] at (2.35,-2.05) {\textbf{(c) training task 2}\\green = trained on task 2;\\
+     blue and grey = frozen};
+\end{scope}
+\end{tikzpicture}}
+\caption{One cycle of the method on a toy network. Circles are neurons (input $x$ on the left), boxes are the task
+heads. \textbf{(a)} After task 1, every neuron is used and belongs to task 1. \textbf{(b)} On task-1 data, neuron~4 of
+the first layer behaves like $0.7\,h_1 + 0.3\,h_2$. So every next-layer neuron that read neuron~4 with weight $w$ now
+reads neuron~1 with $0.7\,w$ more and neuron~2 with $0.3\,w$ more, and neuron~4's connections are cut (dashed red). The
+same happens to neuron~3 of the second layer. Task 1's output barely changes, and two neurons are now free.
+\textbf{(c)} The free neurons get fresh weights and learn task 2. \emph{New neurons may read old ones} (green arrows
+from blue neurons: task 2 reuses task-1 features), but \emph{old neurons never read new ones} (dotted ``never''), and
+task 1's head is frozen. So nothing task 1 depends on can change while task 2 trains.}
+\label{fig:merge}
+\end{figure}
+
+\paragraph{1. A one-way street protects old tasks during training.} Every neuron belongs to the task it was trained
+for. While task $t$ trains, the old neurons and old heads are frozen, and information may only flow \emph{from old
+neurons into new ones}, never back. Follow any path into task 1's head in \cref{fig:merge}(c): it only passes through
+blue (frozen) neurons. So training task 2 cannot change task 1's outputs at all. This rule is not ours; what it buys us
+is that the only moment old tasks can be harmed is the merge step, and that step we can measure.
+
+\paragraph{2. Re-route, don't delete.} Existing methods free neurons by \emph{pruning}: cut the neuron and hope the
+rest of the network copes. \Cref{fig:replace} shows the difference on a toy neuron. Pruning replaces its activity by
+zero, a slightly smarter version replaces it by its average, and merging replaces it by the best combination of the
+neurons that stay. The replacement is done in the \emph{weights of the next layer}. Take one neuron $k$ of the next
+layer, which reads neurons 1, 2 and 4 with weights $w_{k1}, w_{k2}, w_{k4}$, and substitute
+$h_4 \approx 0.7\,h_1 + 0.3\,h_2$:
+\begin{align*}
+\text{before:}\quad & w_{k1}h_1 + w_{k2}h_2 + w_{k4}h_4
+  \;\approx\; w_{k1}h_1 + w_{k2}h_2 + w_{k4}\,(0.7\,h_1 + 0.3\,h_2) \\
+\text{after:}\quad & \underbrace{(w_{k1} + 0.7\,w_{k4})}_{\text{new } w_{k1}}\,h_1
+  \;+\; \underbrace{(w_{k2} + 0.3\,w_{k4})}_{\text{new } w_{k2}}\,h_2 \;+\; 0\cdot h_4 .
+\end{align*}
+So neuron $k$ listens a bit more to neurons~1 and~2 and no longer to neuron~4. The same is done for every neuron that
+reads neuron~4, each with its own $w_{k4}$; the coefficients 0.7 and 0.3 describe neuron~4, so they are shared. They
+come from an ordinary least-squares fit onto \emph{all} the neurons that stay, with an intercept that is added to the
+reader's bias, so a nearly constant neuron is freed at almost no cost. A neuron may only be re-routed onto neurons
+that every task reading it was already allowed to read (neurons at least as old as its owner); otherwise an old task
+would start depending on a newer neuron that later training may change.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.92\linewidth]{replace_toy.pdf}
+\caption{Three ways to replace a neuron that is about to be freed, on a toy neuron whose activity is mostly
+$0.7\,h_1 + 0.3\,h_2$. Pruning (red) and the average (orange) throw away everything the neuron did; the merge (blue,
+dashed) reproduces it almost exactly, because the neurons that stay already carry the same information.}
+\label{fig:replace}
+\end{figure}
+
+\paragraph{3. We know the damage before we do it.} The fit is never perfect. The part of neuron~4 that neurons~1
+and~2 \emph{cannot} explain is lost, and the next layer feels that loss weighted by how strongly it was listening to
+neuron~4. Both are known before merging: the first from the stored statistics, the second from the weights. So we can
+compute in closed form how much the next layer's input will change on each old task's data. For one layer with readers
+$W$ (next layer and heads), kept neurons $K$, freed neurons $S$, and the covariance $C$ and mean $\mu$ of the layer's
+activations on the relevant tasks:
+\begin{center}\small\fbox{\begin{minipage}{0.93\linewidth}
+\begin{align*}
+\text{fit:}\quad & h_S \approx A\,h_K + d, \qquad A = C_{SK}C_{KK}^{-1}, \quad d = \mu_S - A\,\mu_K\\
+\text{re-route:}\quad & W_{:K} \mathrel{+}= W_{:S}A, \qquad b \mathrel{+}= W_{:S}\,d, \qquad W_{:S} \leftarrow 0\\
+\text{damage:}\quad & \mathbb{E}\|\Delta z\|^2 = \operatorname{tr}\!\big(W\,C_{|K}\,W^\top\big), \qquad
+  C_{|K} = C - C_{:K}C_{KK}^{-1}C_{K:}\\
+\text{signal:}\quad & \mathbb{E}\|z - \bar z\|^2 = \operatorname{tr}\!\big(W\,C\,W^\top\big)
+\end{align*}
+\end{minipage}}\end{center}
+\noindent Here $z = Wh + b$ is what the next layer receives. We always report the damage \emph{relative to the signal}:
+a relative damage of $10^{-3}$ means the next layer's input moves by $0.1\,\%$ of its natural variation, in mean square.
+This is a change of activations, not of accuracy; how it translates into accuracy is an empirical question
+(\cref{sec:exp}). Which neurons to free is chosen greedily: start with nothing kept, repeatedly keep the neuron that
+most reduces the predicted damage of re-routing all the others, and stop as soon as the damage is within the budget
+of the next paragraph. Every neuron not kept is freed; a neuron the next layer ignores is freed as readily as a dead
+one.
+
+\paragraph{4. A forgetting allowance per task.}\label{sec:budget} Merges happen after every task, so the damage they
+do to an old task adds up over its life. How to cap it is the central design choice, and there are two options.
+\begin{itemize}
+  \item \textbf{One cap per layer, shared by all old tasks} (the first version we tried). In every round and every
+        layer, the damage summed over all old tasks must stay below $\tau$ times their summed signal. This has two
+        problems. It is a cap on a total, so a task whose neurons carry little of the layer's signal can lose a large
+        part of its \emph{own} signal while the total stays within the cap. And it holds per round: a task can be hit
+        again in every later round, so its accumulated damage grows with the number of tasks that follow and has no
+        bound fixed in advance.
+  \item \textbf{One lifetime allowance per task} (what we propose). When task $r$ ends, it receives in every layer an
+        allowance of $\tau$ (relative damage) for the next merge, $\tau\gamma$ for the one after, then $\tau\gamma^2$,
+        and so on, with $0 < \gamma < 1$. Whatever the number of tasks that follow, the total is at most
+        \[
+          \tau\,(1 + \gamma + \gamma^2 + \dots) \;=\; \frac{\tau}{1-\gamma}\quad\text{per layer,}
+        \]
+        so the damage a task can ever suffer is fixed the moment it ends, without knowing how many tasks will come.
+        $\gamma$ only decides how early it is spent: with $\gamma = 0.8$, two thirds of the allowance is released in
+        the first five rounds. The total is an upper limit, not a target: in a round the merge stops as soon as
+        \emph{one} task runs out of allowance, so most tasks spend less (\cref{fig:x2life}).
+\end{itemize}
+Two caveats. First, what is capped is the sum of the \emph{predicted} damages of the individual rounds; the actual
+accumulated change can differ, since changes from different rounds can add up or cancel (the direction of
+\cref{sec:next} makes this exact). Second, in the current implementation the allowance is enforced per \emph{owner
+group} (the neurons owned by one task, judged on the data of all tasks that read them), which makes it per task only
+approximately; in the experiments a single round occasionally went over one task's allowance for that round, but no
+task ever came close to its lifetime total.
+
+\paragraph{What the statistics are.} Right after task $t$ is trained, $N$ of its training inputs are run through the
+network once, and for every hidden layer three sums are recorded: the number of inputs, the sum of each neuron's
+activation, and the sum of the product of every pair of neurons' activations. Then the inputs are thrown away. From
+these sums follow each neuron's average and the covariance of every pair, which is all a least-squares fit needs.
+Because they are sums, statistics of several tasks combine by adding them. Neurons owned by task $s$ are read by task
+$s$ and every later task, so their fit must hold on exactly those tasks' data (\cref{fig:stats}): we keep one running
+sum per owner and add every new task's statistics to the sums of all older owners. A full covariance has $n^2$ entries
+per layer and owner, about as many as the layer's weights; keeping only its strongest directions plus each neuron's own
+variance gives practically the same merges at a fraction of the memory (rank 64: $12\times$ less).
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1.05cm,y=0.62cm,font=\small]
+  \foreach \u in {1,...,4} \node[font=\scriptsize] at (\u,4.75) {task \u};
+  \node[font=\scriptsize,align=center] at (2.5,5.45) {statistics of the data of};
+  \foreach \s in {1,...,4} {
+    \node[anchor=east,font=\scriptsize] at (0.45,4-\s+0.5) {neurons of task \s};
+    \foreach \u in {1,...,4} {
+      \pgfmathsetmacro{\used}{\u>=\s ? 1 : 0}
+      \ifdim\used pt>0.5pt
+        \fill[old!45,draw=white,line width=1pt] (\u-0.5,4-\s) rectangle (\u+0.5,5-\s);
+        \node[font=\scriptsize] at (\u,4.5-\s) {$+$};
+      \else
+        \fill[black!5,draw=white,line width=1pt] (\u-0.5,4-\s) rectangle (\u+0.5,5-\s);
+      \fi
+    }
+  }
+\end{tikzpicture}
+\caption{Which statistics are used when merging after task 4. Each row is one running sum. Neurons of task~2 are read
+by tasks 2, 3 and 4 (newer tasks may read old neurons), so they are refitted on the \emph{sum} of those three tasks'
+statistics. After every task, its statistics are added to every row above it; no data is needed to combine them.}
+\label{fig:stats}
+\end{figure}
+
+\paragraph{The loop.} After every task: record its statistics, merge in every layer while every old task stays within
+its allowance, and train the next task on the freed neurons (\cref{fig:loop}). The merge looks at \emph{all} used
+neurons, including those of old tasks. This is the difference from pruning-based methods, which free neurons only
+right after a task and freeze whatever they keep for good.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=4mm and 9mm,
+  box/.style={rectangle,rounded corners=3pt,draw=black!60,fill=#1,minimum height=9mm,text width=37mm,align=center,
+              font=\small},
+  arr/.style={-{Latex[length=2mm]},line width=0.8pt,draw=black!60}]
+  \node[box=new!25] (train) {train task $t$\\on the free neurons};
+  \node[box=black!6,right=of train] (stats) {record task $t$'s\\averages \& covariances};
+  \node[box=cand!20,right=of stats] (merge) {merge redundant neurons\\of \emph{any} task, within\\every task's allowance};
+  \node[box=black!6,below=7mm of stats] (free) {freed neurons are\\handed to task $t{+}1$};
+  \draw[arr] (train) -- (stats);
+  \draw[arr] (stats) -- (merge);
+  \draw[arr] (merge) |- (free);
+  \draw[arr] (free) -| (train);
+\end{tikzpicture}
+\caption{The method is this loop, repeated after every task. No inputs or labels of old tasks are kept, only their
+summary statistics.}
+\label{fig:loop}
+\end{figure}
+
+\paragraph{Related work.} The closest methods free neurons for later tasks under the same one-way rule, but by
+deleting them, right after the task: CLNP~\cite{golkar2019clnp} deletes the least active neurons of a network trained
+with a sparsity penalty; Eidetic Learning~\cite{dronen2025eidetic} deletes a few at a time and retrains the task after
+each step; SPACE~\cite{saha2021space} keeps enough neurons to explain most of the activity's variance, deletes the rest
+and retrains. Other partition methods assign weights or units to tasks in the same way (PackNet~\cite{mallya2018packnet},
+CPG~\cite{hung2019cpg}, HAT~\cite{serra2018hat}, NISPA~\cite{gurbuz2022nispa}). \emph{Projection methods} take the
+opposite route: they keep training every weight, but only in directions that old tasks' activations do not use
+(GPM~\cite{saha2021gpm}, Adam-NSCL~\cite{wang2021adamnscl}, and a relaxed variant with scaled
+projection~\cite{saha2023sgp}). They have no notion of neurons owned by tasks, and their forgetting is not budgeted.
+
+%======================================================================
+\section{Early experiments}\label{sec:exp}
+%======================================================================
+
+The experiments are small and meant to check that each ingredient does what it should, not to establish a benchmark
+result. \textbf{Setup:} Permuted-FashionMNIST with 20 tasks (each task is the 10 classes under its own fixed pixel
+permutation), one head per task, an MLP 784--1024--512--256 with ReLU (``width 1'') or the same with every hidden layer
+scaled down, Adam, 5 epochs per task, statistics from 4096 training inputs per task, 3 seeds. ACC is the average
+accuracy over all tasks after the last one; BWT (backward transfer) is how much the old tasks' accuracy changed between
+when they were learned and the end (negative = forgetting). Knobs were not tuned per method or per width.
+
+\subsection{Re-routing frees far more than deleting}
+
+We trained one task and freed more and more neurons with each method, until the task lost one point of accuracy
+(\cref{fig:x1}). Merging could free about 80\,\% of the hidden neurons before that point; methods that delete
+without retraining (replace a neuron by zero or by its average, or CLNP) freed about half, or 70\,\% for CLNP counted
+from its own sparsely trained network. Merging also keeps the function itself almost unchanged. Eidetic Learning
+frees even more, but by \emph{retraining} the task after each deletion: it re-learns a different function, which needs
+the task's data, so it is possible only right after training. This is the property that recycling old tasks relies on:
+re-routing preserves what the network computes, without data.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{x1_frontier.pdf}
+\caption{One task, mean of 3 seeds. (a) Accuracy lost against the fraction of hidden neurons freed (grey band:
+differences of a few test images). (b) Relative change of the task's outputs. Merging keeps the function nearly
+unchanged up to $\sim$80\,\% freed. Eidetic (dashed) frees the most by re-learning the task, which changes its outputs
+completely and needs the task's data.}
+\label{fig:x1}
+\end{figure}
+
+\subsection{The damage is known before merging, and the allowance holds}
+
+Over the 20-task sequence, after every merge we compared the damage predicted from the stored statistics with the
+damage measured on test inputs the method never saw (\cref{fig:x2}). Layer by layer the two agree almost perfectly.
+For the network as a whole (summing the layers' predictions and comparing with the change of the outputs), the
+prediction overestimates the measured damage in most rounds, typically by a factor of 1.4--2.4, but not in all. Note
+that this predictability comes from the closed-form cost and the stored statistics, not from re-routing: the same
+formula predicts the damage of plain pruning about as well. What re-routing adds is that the damage is small, so a
+budget buys many freed neurons.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{x2_pred_vs_meas.pdf}
+\caption{Predicted vs measured damage of every merge round and old task (3 seeds pooled), per layer and for the whole
+network (dotted: equality). Measured on test inputs the method never sees.}
+\label{fig:x2}
+\end{figure}
+
+\Cref{fig:x2life} compares the two ways of capping the damage from \cref{sec:budget}, at the same $\tau = 10^{-3}$.
+With one cap per layer shared by all tasks, damage keeps accumulating, and most tasks end far above what the lifetime
+allowance would have permitted; on one seed a single round badly damaged tasks 3--6, which the prediction saw coming
+but a cap on the total allows. With the lifetime allowance, each task's damage follows the released allowance for a
+few rounds and then levels off; no task, on any seed, exceeded its total. The first task loses $0.2$ points of
+accuracy over the whole sequence, against $5.4 \pm 4.7$ with the shared cap.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{x2_lifetime.pdf}
+\caption{Predicted damage accumulated by six old tasks (relative damage summed over rounds and the three layers;
+$\tau = 10^{-3}$; mean of 3 seeds), against the number of rounds since the task was learned. Note the different
+y-scales. (a) One cap per layer shared by all tasks: no task has a limit of its own, and damage keeps growing as more
+tasks follow. (b) One lifetime allowance per task ($\gamma = 0.8$): solid line, the total $3\tau/(1-\gamma) = 0.015$,
+fixed when the task ends; dashed staircase, the part released so far. Every task stays below the staircase and levels
+off well below its total. A task spends its allowance only in rounds where it is the one that stops the merge, so most
+tasks use half of it or less. In (a), most tasks end far above the total that (b) would have allowed (up to
+$11\times$).}
+\label{fig:x2life}
+\end{figure}
+
+\subsection{Recycling old tasks' neurons keeps room in small networks}
+
+The key comparison is with our own method restricted to freeing neurons of the task just trained, as the partition
+methods do (``current task only''). \Cref{fig:x3width} shows accuracy against network width, \cref{fig:x3rec} where
+the freed neurons come from, and \cref{tab:x3} accuracy and forgetting at two widths.
+
+\begin{table}[!ht]
+\centering\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{width 1/4 (256--128--64)} & \multicolumn{2}{c}{width 1 (1024--512--256)} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+method & ACC & BWT & ACC & BWT \\
+\midrule
+merge, one cap per layer & 0.78 & $-0.010$ & 0.85 & $-0.005$ \\
+merge, lifetime allowance & 0.74 & $-0.001$ & 0.83 & $-0.003$ \\
+merge, current task only & 0.70 & $\phantom{-}0.000$ & 0.80 & $-0.001$ \\
+Eidetic Learning & 0.76 & $+0.008$ & 0.84 & $+0.006$ \\
+CLNP & 0.67 & $-0.001$ & 0.73 & $-0.002$ \\
+\midrule
+GPM (trains all weights) & 0.81 & $-0.064$ & 0.85 & $-0.029$ \\
+EWC (trains all weights) & 0.75 & $-0.075$ & 0.77 & $-0.051$ \\
+\bottomrule
+\end{tabular}
+\caption{Accuracy and forgetting after 20 tasks (mean of 3 seeds; standard deviations are below 0.01 everywhere).
+Eidetic's BWT is positive because it keeps fine-tuning a task while pruning it. Over its whole knob range GPM never
+forgets less than 0.059 at width 1/4.}
+\label{tab:x3}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.75\linewidth]{x3_width.pdf}
+\caption{Average accuracy after 20 tasks against trunk width (mean $\pm$ std over 3 seeds; hidden sizes under each
+tick). Merge uses one cap per layer ($\tau = 3\cdot10^{-4}$).}
+\label{fig:x3width}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{x3_recycling.pdf}
+\caption{Width 1/4 (448 hidden neurons), mean of 3 seeds. (a) Neurons freed by each merge round, split by whose they
+were: after the first few tasks, a large share comes from older tasks. (b) Neurons handed to each new task. Only
+merging keeps handing back room until the end; GPM and EWC do not appear because they do not assign neurons to tasks.}
+\label{fig:x3rec}
+\end{figure}
+
+
+What this shows:
+\begin{itemize}
+  \item \textbf{Recycling old neurons is what keeps room.} Freeing neurons of old tasks is worth 5--8 points of accuracy
+        over the current-task-only version at every width. Methods that free only the current task run out of room
+        within a few tasks; merging keeps handing neurons to new tasks until the end, about 40\,\% of them taken from
+        older tasks.
+  \item \textbf{Ahead of the partition methods}, more clearly in narrow networks, at the same near-zero forgetting.
+  \item \textbf{Behind GPM in narrow networks.} GPM keeps training every weight, so it learns new tasks better, but it
+        forgets 6--8$\times$ more and cannot be tuned to forget as little as merging. In narrow networks the limit is
+        plasticity, the price of freezing every neuron that an old task owns, not the merge itself.
+  \item \textbf{The guarantee costs accuracy.} With the lifetime allowance, forgetting is bounded in advance and
+        essentially zero, but accuracy falls below Eidetic's: old tasks free fewer neurons once their allowance is
+        spent. So far, ``forgetting fixed in advance'' and ``best accuracy'' are two configurations, not one.
+\end{itemize}
+
+%======================================================================
+\section{Next step: one budget for recycling and plasticity}\label{sec:next}
+%======================================================================
+
+The experiments point at one weakness: old neurons are frozen, so in a small network new tasks are short of
+\emph{plasticity}, and the per-task guarantee makes this worse. GPM shows the alternative, training old weights in
+directions old tasks do not use, but without any control over the forgetting this causes. The proposal is to do both
+under the \emph{same} per-task allowance, because the same statistics measure both.
+
+\paragraph{One damage formula for any weight change.} Freezing is stronger than necessary. If old task $r$'s inputs to
+a layer, $h$, barely vary along some direction, then changing the old neurons' weights along that direction changes
+almost nothing that task $r$ sees. In general, any change $\Delta W$ to a layer's weights changes the next layer's input
+on task $r$ by $\Delta W\,h$, and its mean square is
+\[
+  \delta_r(\Delta W) \;=\; \mathbb{E}_r\|\Delta W\,h\|^2 \;=\; \operatorname{tr}\!\big(\Delta W\,M_r\,\Delta W^\top\big),
+  \qquad M_r = \mathbb{E}_r\big[h\,h^\top\big],
+\]
+which uses only the second moments we already store. A merge is one such change (the re-routing changes the readers'
+weights), and training old neurons in the ``free'' directions of $M_r$ is another. So both can be charged to the same
+per-task allowance, in the same units.
+
+\paragraph{The method.} In every round, a share $\rho$ of each old task's allowance goes to merging, which frees
+neurons for the new task (room). The rest goes to training the old neurons along directions that old tasks barely use
+(plasticity), with gradients projected as in GPM. Because the damage of $c\,\Delta W$ is a quadratic in the scale $c$,
+the largest step that keeps every old task within its allowance has a closed form, so the budget is enforced exactly,
+not just encouraged. The two ends of $\rho$ are known methods: $\rho = 1$ is the current method, and $\rho = 0$ is GPM
+with an exact forgetting budget per task. The question is whether a split beats both ends, and whether the best split
+moves towards plasticity as the network gets narrower.
+
+\paragraph{Why it is attractive.} It addresses the weak spot directly, without giving up the guarantee. It gives a
+single knob for each task's forgetting, however the network then spends it. And it makes the accounting exact: one can
+track each task's accumulated weight change and compute its true accumulated damage, instead of summing per-round
+predictions. A first single-seed pilot (width 1/4, all three settings under an exact per-task budget) is encouraging:
+a split ($\rho = 0.75$) reached 0.82 accuracy at a forgetting of 0.01, above both merging only (0.76) and budgeted
+projection only (0.80), and above GPM's best in \cref{tab:x3} at a sixth of its forgetting. This needs seeds, widths
+and a proper sweep before it means anything, but it is the direction we would pursue first.
+
+\paragraph{Other directions.}
+\begin{itemize}
+  \item \textbf{Train for mergeability.} Shape training so that each task uses as few independent directions as
+        possible (a sparsity or low-rank penalty on the activations), so that merging afterwards frees more.
+  \item \textbf{Retrain the current task, re-route the old ones.} While a task's data is still there, deleting and
+        retraining (as Eidetic does) frees more; re-routing is needed only for old tasks.
+  \item \textbf{Function-preserving resets against loss of plasticity.} Continual backprop~\cite{dohare2024loss} resets
+        little-used neurons and compensates only with the neuron's average; re-routing is a natural upgrade and needs no
+        task boundaries.
+\end{itemize}
+
+%======================================================================
+\section{Limitations and what is not tested yet}
+%======================================================================
+
+\begin{itemize}
+  \item \textbf{One easy benchmark.} Everything is on Permuted-FashionMNIST with an MLP. Permuted tasks share few
+        features, which favours any method that gives tasks their own neurons. Split CIFAR-100 with a small CNN (where
+        merging channels works the same way) is the obvious next test.
+  \item \textbf{Task identity is assumed} at test time.
+  \item \textbf{Knobs were set while looking at test accuracy}, one value for all widths. A validation split taken
+        from each task's training data would fix this.
+  \item \textbf{Memory.} The statistics grow with the number of tasks (one compressed covariance per layer and owner);
+        GPM stores less once there are more than a few tasks.
+  \item \textbf{The budget bounds predicted, not measured, damage}, and only approximately per task in the current
+        implementation (\cref{sec:budget}); the direction of \cref{sec:next} makes it exact on the stored statistics,
+        and a bound through the whole network (using that ReLU never amplifies a change) is still to be worked out.
+\end{itemize}
+
+\bibliographystyle{abbrvnat}
+{\small\bibliography{cl_methods}}
+
+\end{document}

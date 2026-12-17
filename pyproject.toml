@@ -1,0 +1,10 @@
+# Not an installable package: scripts put src/ on sys.path themselves (scripts/_bootstrap.py).
+[project]
+name = "neuron-recycling-cl"
+version = "0.1.0"
+description = "Continual learning by re-routing redundant neurons and recycling them for new tasks"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Downloaded datasets
+data/*
+!data/.gitkeep
+
+# PyCharm / IDE settings are per machine
+.idea/
+
+# Claude Code worktrees
+.claude/worktrees/
+.claude/scheduled_tasks.lock
+
+# LaTeX build files
+docs/*.aux
+docs/*.blg
+docs/*.log
+docs/*.out
+docs/*.fls
+docs/*.fdb_latexmk
+docs/*.synctex.gz
+
+# Windows download metadata
+*:Zone.Identifier

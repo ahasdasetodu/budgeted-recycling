@@ -1,0 +1,6 @@
+# On a CUDA machine install torch/torchvision following https://pytorch.org/get-started/locally/
+torch>=2.2
+torchvision>=0.17
+numpy
+matplotlib
+pytest

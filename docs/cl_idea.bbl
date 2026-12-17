@@ -1,0 +1,127 @@
+\begin{thebibliography}{17}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Dohare et~al.(2024)Dohare, Hernandez-Garcia, Lan, Rahman, Mahmood, and
+  Sutton]{dohare2024loss}
+S.~Dohare, J.~F. Hernandez-Garcia, Q.~Lan, P.~Rahman, A.~R. Mahmood, and R.~S.
+  Sutton.
+\newblock Loss of plasticity in deep continual learning.
+\newblock \emph{Nature}, 632\penalty0 (8026):\penalty0 768--774, 2024.
+
+\bibitem[Dronen and Balestriero(2025)]{dronen2025eidetic}
+N.~Dronen and R.~Balestriero.
+\newblock Eidetic learning: An efficient and provable solution to catastrophic
+  forgetting, 2025.
+\newblock arXiv:2502.09500.
+
+\bibitem[Frantar and Alistarh(2022)]{frantar2022obc}
+E.~Frantar and D.~Alistarh.
+\newblock Optimal brain compression: A framework for accurate post-training
+  quantization and pruning.
+\newblock In \emph{Advances in Neural Information Processing Systems
+  (NeurIPS)}, volume~35, pages 4475--4488, 2022.
+
+\bibitem[Golkar et~al.(2019)Golkar, Kagan, and Cho]{golkar2019clnp}
+S.~Golkar, M.~Kagan, and K.~Cho.
+\newblock Continual learning via neural pruning, 2019.
+\newblock arXiv:1903.04476; NeurIPS 2019 Workshop on Real Neurons \& Hidden
+  Units (Neuro-AI).
+
+\bibitem[Gurbuz and Dovrolis(2022)]{gurbuz2022nispa}
+M.~B. Gurbuz and C.~Dovrolis.
+\newblock {NISPA}: Neuro-inspired stability-plasticity adaptation for continual
+  learning in sparse networks.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, volume
+  162 of \emph{PMLR}, 2022.
+
+\bibitem[Hassibi and Stork(1993)]{hassibi1993obs}
+B.~Hassibi and D.~G. Stork.
+\newblock Second order derivatives for network pruning: {Optimal Brain
+  Surgeon}.
+\newblock In \emph{Advances in Neural Information Processing Systems (NIPS)},
+  volume~5, pages 164--171. Morgan Kaufmann, 1993.
+
+\bibitem[He et~al.(2017)He, Zhang, and Sun]{he2017channel}
+Y.~He, X.~Zhang, and J.~Sun.
+\newblock Channel pruning for accelerating very deep neural networks.
+\newblock In \emph{IEEE International Conference on Computer Vision (ICCV)},
+  pages 1398--1406, 2017.
+\newblock \doi{10.1109/ICCV.2017.155}.
+
+\bibitem[Hung et~al.(2019)Hung, Tu, Wu, Chen, Chan, and Chen]{hung2019cpg}
+S.~C.~Y. Hung, C.-H. Tu, C.-E. Wu, C.-H. Chen, Y.-M. Chan, and C.-S. Chen.
+\newblock Compacting, picking and growing for unforgetting continual learning.
+\newblock In \emph{Advances in Neural Information Processing Systems
+  (NeurIPS)}, volume~32, 2019.
+\newblock arXiv:1910.06562.
+
+\bibitem[Kim et~al.(2020)Kim, Kim, Park, and Jeon]{kim2020neuronmerging}
+W.~Kim, S.~Kim, M.~Park, and G.~Jeon.
+\newblock Neuron merging: Compensating for pruned neurons.
+\newblock In \emph{Advances in Neural Information Processing Systems
+  (NeurIPS)}, volume~33, 2020.
+\newblock arXiv:2010.13160.
+
+\bibitem[Luo et~al.(2017)Luo, Wu, and Lin]{luo2017thinet}
+J.-H. Luo, J.~Wu, and W.~Lin.
+\newblock {ThiNet}: A filter level pruning method for deep neural network
+  compression.
+\newblock In \emph{IEEE International Conference on Computer Vision (ICCV)},
+  pages 5068--5076, 2017.
+\newblock \doi{10.1109/ICCV.2017.541}.
+
+\bibitem[Mallya and Lazebnik(2018)]{mallya2018packnet}
+A.~Mallya and S.~Lazebnik.
+\newblock {PackNet}: Adding multiple tasks to a single network by iterative
+  pruning.
+\newblock In \emph{IEEE Conference on Computer Vision and Pattern Recognition
+  (CVPR)}, 2018.
+\newblock arXiv:1711.05769.
+
+\bibitem[Saha and Roy(2023)]{saha2023sgp}
+G.~Saha and K.~Roy.
+\newblock Continual learning with scaled gradient projection.
+\newblock In \emph{Proceedings of the AAAI Conference on Artificial
+  Intelligence}, volume~37, pages 9677--9685, 2023.
+
+\bibitem[Saha et~al.(2021{\natexlab{a}})Saha, Garg, Ankit, and
+  Roy]{saha2021space}
+G.~Saha, I.~Garg, A.~Ankit, and K.~Roy.
+\newblock {SPACE}: Structured compression and sharing of representational space
+  for continual learning.
+\newblock \emph{IEEE Access}, 9:\penalty0 150480--150494, 2021{\natexlab{a}}.
+\newblock \doi{10.1109/ACCESS.2021.3126027}.
+
+\bibitem[Saha et~al.(2021{\natexlab{b}})Saha, Garg, and Roy]{saha2021gpm}
+G.~Saha, I.~Garg, and K.~Roy.
+\newblock Gradient projection memory for continual learning.
+\newblock In \emph{International Conference on Learning Representations
+  (ICLR)}, 2021{\natexlab{b}}.
+\newblock arXiv:2103.09762.
+
+\bibitem[Serr{\`a} et~al.(2018)Serr{\`a}, Sur{\'i}s, Miron, and
+  Karatzoglou]{serra2018hat}
+J.~Serr{\`a}, D.~Sur{\'i}s, M.~Miron, and A.~Karatzoglou.
+\newblock Overcoming catastrophic forgetting with hard attention to the task.
+\newblock In \emph{International Conference on Machine Learning (ICML)},
+  volume~80 of \emph{PMLR}, pages 4548--4557, 2018.
+
+\bibitem[Srinivas and Babu(2015)]{srinivas2015datafree}
+S.~Srinivas and R.~V. Babu.
+\newblock Data-free parameter pruning for deep neural networks.
+\newblock In \emph{British Machine Vision Conference (BMVC)}, pages
+  31.1--31.12, 2015.
+
+\bibitem[Wang et~al.(2021)Wang, Li, Sun, and Xu]{wang2021adamnscl}
+S.~Wang, X.~Li, J.~Sun, and Z.~Xu.
+\newblock Training networks in null space of feature covariance for continual
+  learning.
+\newblock In \emph{IEEE/CVF Conference on Computer Vision and Pattern
+  Recognition (CVPR)}, pages 184--193, 2021.
+\newblock arXiv:2103.07113.
+
+\end{thebibliography}
