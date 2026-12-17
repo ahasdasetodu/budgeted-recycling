@@ -12,8 +12,8 @@ NOISE = 0.1          # points: below this, accuracy differences on the 5000 task
 
 
 def x1_load(d):
-    R = rows(f"{d}/x1_pair_s*.csv")
-    fine = rows(f"{d}/x1_clnpfine.csv")
+    R = rows(f"{d}/runs/x1_pair/s*.csv")
+    fine = rows(f"{d}/runs/x1_pair/clnp_fine.csv")
     if fine:          # finer CLNP pruning grid: replaces the coarse CLNP rows of the same seeds
         fs = {r["seed"] for r in fine}
         R = [r for r in R if not (r["method"].startswith("clnp") and r["seed"] in fs)] + fine
@@ -111,7 +111,7 @@ def x1(d, md):
     ax.set_ylabel("relative change of old-task logits")
     ax.set_title("(b) how much the function changes", loc="left")
     fig.tight_layout(w_pad=2.0)
-    fig.savefig(f"{d}/x1_frontier.pdf")
-    fig.savefig(f"{d}/x1_frontier.png", dpi=200)
+    fig.savefig(f"{d}/figures/x1_frontier.pdf")
+    fig.savefig(f"{d}/figures/x1_frontier.png", dpi=200)
     md.append("\nEach curve is one knob swept (tau for the rungs, the pruning fraction for CLNP, the margin for Eidetic), "
               "mean over seeds. Eidetic is dashed: it retrains the task after every pruning step.\n")

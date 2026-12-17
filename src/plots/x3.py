@@ -14,10 +14,10 @@ WLAB = {0.125: "1/8", 0.25: "1/4", 0.5: "1/2", 1: "1"}
 def x3_runs(d):
     """{method: {width: [row per seed]}}; EWC: lambda picked per width by seed-0 ACC."""
     out = defaultdict(lambda: defaultdict(list))
-    for name, pat in (("M", "x3_M_w{}_s*.csv"), ("M-cur", "x3_Mcur_w{}_s*.csv"), ("Eidetic", "x3_eidetic_w{}_s*.csv"),
-                      ("CLNP", "x3_clnp_w{}_s*.csv"), ("GPM", "x3_gpm_w{}_*.csv"), ("EWC", "x3_ewc_w{}_s*.csv")):
+    for name, pat in (("M", "merge/w{}_s*.csv"), ("M-cur", "merge_cur/w{}_s*.csv"), ("Eidetic", "eidetic/w{}_s*.csv"),
+                      ("CLNP", "clnp/w{}_s*.csv"), ("GPM", "gpm/w{}_*.csv"), ("EWC", "ewc/w{}_s*.csv")):
         for w in WIDTHS:
-            R = [r for r in rows(f"{d}/" + pat.format(w)) if "_diag" not in r.get("config", "")]
+            R = [r for r in rows(f"{d}/runs/x3_width/" + pat.format(w)) if "_diag" not in r.get("config", "")]
             R = [r for r in R if r.get("layer") is None]
             if name == "EWC" and R:
                 s0 = [r for r in R if r["seed"] == "0"]
@@ -72,8 +72,8 @@ def x3(d, md):
     ax.set_ylabel("ACC after 20 tasks")
     ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.28), ncol=3, handlelength=2.2)
     fig.tight_layout()
-    fig.savefig(f"{d}/x3_width.pdf")
-    fig.savefig(f"{d}/x3_width.png", dpi=200)
+    fig.savefig(f"{d}/figures/x3_width.pdf")
+    fig.savefig(f"{d}/figures/x3_width.png", dpi=200)
 
     # gap table M - M-cur
     md.append("\n**M - M-cur (ACC, per seed paired):**\n")
@@ -138,8 +138,8 @@ def x3(d, md):
     ax.legend(loc="upper right", handlelength=2.2)
     ax.set_xticks(range(1, 20, 3))
     fig.tight_layout(w_pad=2.0)
-    fig.savefig(f"{d}/x3_recycling.pdf")
-    fig.savefig(f"{d}/x3_recycling.png", dpi=200)
+    fig.savefig(f"{d}/figures/x3_recycling.pdf")
+    fig.savefig(f"{d}/figures/x3_recycling.png", dpi=200)
     md.append("")
 
 
@@ -157,14 +157,14 @@ def x3_tradeoff(d, md):
             a, b = ms([float(r["ACC"]) for r in rs]), ms([-float(r["BWT"]) for r in rs])
             out.append((k, b[0], a[0], b[1], a[1], len(rs)))
         return out
-    M = [r for r in rows(f"{d}/x3_M_w{w}_s*.csv") + rows(f"{d}/rv_M_w{w}_s*.csv") if "budget=group" not in r["config"]]
+    M = [r for r in rows(f"{d}/runs/x3_width/merge/w{w}_s*.csv") + rows(f"{d}/runs/x3_tradeoff/merge/w{w}_s*.csv") if "budget=group" not in r["config"]]
     series = [("M", agg(M, "tau"), "τ"),
-              ("GPM", agg(rows(f"{d}/x3_gpm_w{w}_s*.csv") + rows(f"{d}/rv_gpm_w{w}_s*.csv"), "energy"), "η"),
-              ("EWC", agg(rows(f"{d}/x3_ewc_w{w}_s*.csv"), "energy"), "λ")]
-    singles = [("merge (ours), lifetime budget", rows(f"{d}/rv_life_w{w}_s*.csv"), COL["M"], "D"),
-               ("Eidetic", rows(f"{d}/x3_eidetic_w{w}_s*.csv"), COL["Eidetic"], "o"),
-               ("M-cur", rows(f"{d}/x3_Mcur_w{w}_s*.csv"), COL["M-cur"], "s"),
-               ("CLNP", rows(f"{d}/x3_clnp_w{w}_s*.csv"), COL["CLNP"], "o")]
+              ("GPM", agg(rows(f"{d}/runs/x3_width/gpm/w{w}_s*.csv") + rows(f"{d}/runs/x3_tradeoff/gpm/w{w}_s*.csv"), "energy"), "η"),
+              ("EWC", agg(rows(f"{d}/runs/x3_width/ewc/w{w}_s*.csv"), "energy"), "λ")]
+    singles = [("merge (ours), lifetime budget", rows(f"{d}/runs/x3_tradeoff/merge_life/w{w}_s*.csv"), COL["M"], "D"),
+               ("Eidetic", rows(f"{d}/runs/x3_width/eidetic/w{w}_s*.csv"), COL["Eidetic"], "o"),
+               ("M-cur", rows(f"{d}/runs/x3_width/merge_cur/w{w}_s*.csv"), COL["M-cur"], "s"),
+               ("CLNP", rows(f"{d}/runs/x3_width/clnp/w{w}_s*.csv"), COL["CLNP"], "o")]
     fig, ax = plt.subplots(figsize=(5.4, 3.2))
     md.append(f"## X3c: accuracy vs forgetting at width {WLAB[w]} (mean ± std over seeds)\n")
     md.append("| method | knob | n | ACC | forgetting (-BWT) | LA |")
@@ -184,8 +184,8 @@ def x3_tradeoff(d, md):
             if p[2] < YLO:                   # off-scale point: arrow at the bottom edge
                 ax.annotate(f"{kn} = {p[0]:g}: ACC {p[2]:.2f} ↓", (p[1], YLO + 0.004), fontsize=6.5, color=TXT2,
                             ha="center", va="bottom")
-        RR = {"M": M, "GPM": rows(f"{d}/x3_gpm_w{w}_s*.csv") + rows(f"{d}/rv_gpm_w{w}_s*.csv"),
-              "EWC": rows(f"{d}/x3_ewc_w{w}_s*.csv")}[name]
+        RR = {"M": M, "GPM": rows(f"{d}/runs/x3_width/gpm/w{w}_s*.csv") + rows(f"{d}/runs/x3_tradeoff/gpm/w{w}_s*.csv"),
+              "EWC": rows(f"{d}/runs/x3_width/ewc/w{w}_s*.csv")}[name]
         key = "tau" if name == "M" else "energy"
         for p in pts:
             la = ms([float(r["LA"]) for r in RR if float(r[key]) == p[0]])
@@ -204,6 +204,6 @@ def x3_tradeoff(d, md):
     ax.set_title(f"accuracy vs forgetting, width {WLAB[w]} ({'-'.join(str(int(n * w)) for n in FULL)})", loc="left")
     ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=7)
     fig.tight_layout()
-    fig.savefig(f"{d}/x3_tradeoff.pdf")
-    fig.savefig(f"{d}/x3_tradeoff.png", dpi=200)
+    fig.savefig(f"{d}/figures/x3_tradeoff.pdf")
+    fig.savefig(f"{d}/figures/x3_tradeoff.png", dpi=200)
     md.append("")

@@ -8,29 +8,16 @@ from data.fashion_mnist import load, normalised
 PAIR = {"A": [0, 1, 2, 3, 4], "B": [5, 6, 7, 8, 9]}     # the one-task-pair split of the X1 experiment
 
 
-def make_tasks(bench, device, n_tasks=5):
-    """Task sequence.
-
-    split     task t = classes {2t, 2t + 1}
-    permuted  task t = all 10 classes under a fixed pixel permutation (task 0 = identity)
-    """
+def permuted_tasks(device, n_tasks=20):
+    """Permuted FashionMNIST: task t = all 10 classes under a fixed pixel permutation (task 0 = identity)."""
     train, test = load()
     raw = {s: normalised(ds).flatten(1) for s, ds in (("train", train), ("test", test))}
     lab = {"train": train.targets, "test": test.targets}
     tasks = []
     for t in range(n_tasks):
-        task = {}
-        if bench == "split":
-            classes = torch.tensor([2 * t, 2 * t + 1])
-            for s in ("train", "test"):
-                m = torch.isin(lab[s], classes)
-                task[s] = (raw[s][m].to(device), (lab[s][m] - 2 * t).to(device))
-            task["classes"] = 2
-        else:
-            perm = torch.arange(784) if t == 0 else torch.randperm(784, generator=torch.Generator().manual_seed(1000 + t))
-            for s in ("train", "test"):
-                task[s] = (raw[s][:, perm].to(device), lab[s].to(device))
-            task["classes"] = 10
+        perm = torch.arange(784) if t == 0 else torch.randperm(784, generator=torch.Generator().manual_seed(1000 + t))
+        task = {s: (raw[s][:, perm].to(device), lab[s].to(device)) for s in ("train", "test")}
+        task["classes"] = 10
         tasks.append(task)
     return tasks
 

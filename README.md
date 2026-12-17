@@ -5,7 +5,8 @@ that stay (a least-squares fold into the next layer, chosen under a closed-form 
 task. Old neurons and heads are frozen, so the merge step is the only place old tasks can be hurt, and its damage is
 known in advance. The idea and the experiments are written up in `docs/cl_idea.tex` (`cl_idea.pdf`).
 
-Setting: task-incremental Permuted / Split FashionMNIST, an MLP trunk with one head per task.
+Setting: task-incremental Permuted FashionMNIST (20 tasks) and one Split-FashionMNIST task pair (X1), an MLP trunk with
+one head per task.
 
 ## Installation
 
@@ -27,23 +28,36 @@ first use.
 ## Reproducing the document
 
 ```bash
-bash scripts/run_experiments.sh all [workers]   # every experiment (final, review, pilot), then all figures
-DRY=1 bash scripts/run_experiments.sh all       # list the jobs and which would run
-python scripts/make_figures.py                  # only the figures and tables.md (results/final/, docs/figs/)
+bash scripts/run_experiments.sh [workers]       # every experiment, then all figures; tail -f results/logs/progress.log
+DRY=1 bash scripts/run_experiments.sh           # list the jobs and which would run
+python scripts/make_figures.py                  # only the figures and tables (results/figures/, results/tables.md)
 cd docs && latexmk -pdf cl_idea.tex             # the document
 ```
 
-One job = one CSV in `results/final/` (or `results/pilot/`); jobs whose CSV exists are skipped, so rerunning resumes,
-and deleting a CSV reruns its job. The results of our runs are already there. Single runs:
+One job = one CSV under `results/runs/`, with its log at the same path under `results/logs/`. Jobs whose CSV exists
+are skipped, so rerunning resumes, and deleting a CSV reruns its job. Single runs (without `--out` they go to
+`results/runs/scratch/`, which git ignores):
 
 ```bash
-python scripts/run_sequence.py --method merge --tau 3e-4 --refresh-current --seeds 0 --out results/try.csv
-python scripts/run_sequence.py --method gpm --energy 0.9 0.97 --width 0.25 --out results/gpm.csv   # lists are swept
+python scripts/run_sequence.py --method merge --tau 3e-4 --refresh-current --seeds 0 --out results/runs/scratch/try.csv
+python scripts/run_sequence.py --method gpm --energy 0.9 0.97 --width 0.25               # lists are swept
 python scripts/run_pair.py --seeds 0                                                              # X1, one task pair
 ```
 
-`--method` is one of merge, clnp, eidetic, gpm, ewc, split (the budget-split pilot of the document's last section,
-spec in `docs/One forgetting budget ... formal spec.md`); `--help` lists the options of each.
+`--method` is one of merge, clnp, eidetic, gpm, ewc; `--help` lists the options of each.
+
+```
+results/runs/x1_pair/        s<seed>.csv, clnp_fine.csv                one task pair: re-route vs delete
+results/runs/x2_damage/      tau<tau>_s<seed>[_diag].csv, lifetime_*   predicted vs measured damage
+results/runs/x3_width/       <method>/w<width>_s<seed>.csv             every method at widths 1 .. 1/8
+results/runs/x3_tradeoff/    <method>/w0.25_s<seed>.csv                ACC vs BWT sweeps at width 1/4
+results/logs/                the same tree, one .log per CSV, plus progress.log
+                             (runs/ and logs/ are not in git; only figures/ and tables.md are)
+results/figures/, results/tables.md
+```
+
+The budget-split idea of the document's last section (one forgetting budget shared by merging and projection) is
+parked on the branch `pilot-budget-split`: its spec, `SplitLearner` and the single-seed pilot results.
 
 ## Code layout
 
@@ -54,13 +68,13 @@ An official implementation of a baseline would be one more adapter `Learner`.
 
 ```
 src/core/        Learner interface, evaluation protocol, network, training loop, result CSVs, utils
-src/data/        FashionMNIST loading, the permuted / split sequences and the X1 task pair
+src/data/        FashionMNIST loading, the permuted sequence and the X1 task pair
 src/method/      ours: statistics, neuron ownership + masked training, greedy selection under a budget,
-                 the fold, damage diagnostics, MergeLearner; budget_split.py = the pilot's SplitLearner
+                 the fold, damage diagnostics, MergeLearner
 src/baselines/   GPM, EWC, CLNP and Eidetic as Learners
 src/plots/       every figure and tables.md (one module per claim X1-X3, shared style, the toy figure)
 scripts/         run_sequence.py, run_pair.py, make_figures.py, run_experiments.sh
 tests/           merge correctness tests
-results/final/   CSVs, logs, figures and tables behind cl_idea; results/pilot/ the budget-split pilot
-docs/            cl_idea.tex, bibliography, the pilot's spec, literature check
+results/         runs/ (CSVs), logs/, figures/, tables.md behind cl_idea
+docs/            cl_idea.tex, bibliography, literature check
 ```

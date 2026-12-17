@@ -50,11 +50,10 @@ def groups_of(Rl, owner):
     return sorted(out, key=lambda g: (g[1][0], len(g[1])))
 
 
-def train_free(net, owner, task, t, epochs, seed, lr=1e-3, bs=256, l1=0.0, l1w=0.0):
+def train_free(net, owner, task, t, epochs, seed, lr=1e-3, bs=256, l1w=0.0):
     """Train the free neurons (fresh incoming weights) and head t; old neurons frozen. The free neurons become task t's.
 
-    l1 > 0 adds an activation penalty l1 * sum_l mean_batch sum_{j being trained} |h_j|; l1w > 0 adds CLNP's L1 weight
-    penalty l1w * sum_l ||rows being trained of W_l||_1 (Golkar et al. 2019 penalise weights, not activations)."""
+    l1w > 0 adds CLNP's L1 weight penalty l1w * sum_l ||rows being trained of W_l||_1 (Golkar et al. 2019)."""
     dev = owner[0].device
     free = [o < 0 for o in owner]
     W0, masks = [], []
@@ -82,14 +81,7 @@ def train_free(net, owner, task, t, epochs, seed, lr=1e-3, bs=256, l1=0.0, l1w=0
         for i in range(0, len(y), bs):
             idx = perm[i:i + bs]
             opt.zero_grad()
-            if l1 > 0:
-                h, pen = X[idx], 0.0
-                for l, layer in enumerate(net.layers):
-                    h = F.relu(layer(h))
-                    pen = pen + h[:, free[l]].sum(1).mean()
-                loss = F.cross_entropy(net.heads[t](h), y[idx]) + l1 * pen
-            else:
-                loss = F.cross_entropy(net(X[idx], t), y[idx])
+            loss = F.cross_entropy(net(X[idx], t), y[idx])
             if l1w > 0:
                 loss = loss + l1w * sum(layer.weight[free[l]].abs().sum() for l, layer in enumerate(net.layers))
             loss.backward()

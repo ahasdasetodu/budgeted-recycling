@@ -10,7 +10,7 @@ from plots.style import COL, FULL, TAU_COL, TXT, TXT2, fmt, ms, rows, spearman
 
 def x2(d, md):
     D = []
-    for f in sorted(glob.glob(f"{d}/x2_tau*_diag.csv") + glob.glob(f"{d}/x3_M_w1_s*_diag.csv")):
+    for f in sorted(glob.glob(f"{d}/runs/x2_damage/tau*_diag.csv") + glob.glob(f"{d}/runs/x3_width/merge/w1_s*_diag.csv")):
         D += rows(f)
     fig, axs = plt.subplots(1, 4, figsize=(7.2, 2.1), sharex=True, sharey=True)
     md.append("## X2a: predicted vs measured damage per merge round (Permuted-FMNIST-20, full width)\n")
@@ -51,8 +51,8 @@ def x2(d, md):
                  x=0.01, ha="left", fontsize=9, y=1.04)
     fig.legend(*axs[0].get_legend_handles_labels(), loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=3, handletextpad=0.2, markerscale=1.8)
     fig.tight_layout(w_pad=0.6)
-    fig.savefig(f"{d}/x2_pred_vs_meas.pdf")
-    fig.savefig(f"{d}/x2_pred_vs_meas.png", dpi=200)
+    fig.savefig(f"{d}/figures/x2_pred_vs_meas.pdf")
+    fig.savefig(f"{d}/figures/x2_pred_vs_meas.png", dpi=200)
     md.append("\nCells: Spearman between predicted and measured relative damage over all (round, old task) pairs, "
               "per seed, mean (min). Measured on 2048 test inputs per task the method never sees.\n")
 
@@ -68,8 +68,8 @@ def x2(d, md):
     budget = 3 * tau / (1 - gamma)
     show = [0, 3, 6, 9, 12, 15]
     shade = dict(zip(show, ["#0e3d7e", "#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7"]))   # older = darker
-    variants = (("(a) one cap per layer, shared by all old tasks", rows(f"{d}/x2_tau1e-3_s*_diag.csv")),
-                (f"(b) one lifetime allowance per task (γ = {gamma})", rows(f"{d}/x2_life_s*_diag.csv")))
+    variants = (("(a) one cap per layer, shared by all old tasks", rows(f"{d}/runs/x2_damage/tau1e-3_s*_diag.csv")),
+                (f"(b) one lifetime allowance per task (γ = {gamma})", rows(f"{d}/runs/x2_damage/lifetime_s*_diag.csv")))
     fig, axs = plt.subplots(1, 2, figsize=(7.4, 2.9))
     md.append(f"## X2b: damage accumulated by old tasks (τ = {tau:g}, γ = {gamma}; lifetime allowance 3τ/(1-γ) = "
               f"{budget:.3g}, summed predicted per-layer damage, fixed before training)\n")
@@ -117,8 +117,8 @@ def x2(d, md):
     axs[0].set_ylabel("predicted damage accumulated\n(relative, summed over layers)")
     axs[1].legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=7, title="old task", title_fontsize=7)
     fig.tight_layout(w_pad=1.5)
-    fig.savefig(f"{d}/x2_lifetime.pdf")
-    fig.savefig(f"{d}/x2_lifetime.png", dpi=200)
+    fig.savefig(f"{d}/figures/x2_lifetime.pdf")
+    fig.savefig(f"{d}/figures/x2_lifetime.png", dpi=200)
     md.append("")
 
 
@@ -127,7 +127,7 @@ def x2_proxy(d, md, D):
     old task) pairs, per seed)? Closed form = the method's prediction. Proxy = number of neurons freed in that layer
     and round (what a pruning method knows before pruning)."""
     freed = {}
-    for f in glob.glob(f"{d}/x2_tau*_s*.csv") + glob.glob(f"{d}/x3_M_w1_s*.csv"):
+    for f in glob.glob(f"{d}/runs/x2_damage/tau*_s*.csv") + glob.glob(f"{d}/runs/x3_width/merge/w1_s*.csv"):
         if f.endswith("_diag.csv"):
             continue
         for r in rows(f):
@@ -171,6 +171,6 @@ def x2_proxy(d, md, D):
     ax.set_title("predicting the damage of a merge round", loc="left")
     ax.legend(loc="lower left", fontsize=7)
     fig.tight_layout()
-    fig.savefig(f"{d}/x2_proxy.pdf")
-    fig.savefig(f"{d}/x2_proxy.png", dpi=200)
+    fig.savefig(f"{d}/figures/x2_proxy.pdf")
+    fig.savefig(f"{d}/figures/x2_proxy.png", dpi=200)
     md.append("\nBars: mean over (tau, seed); whisker down to the worst one.\n")

@@ -12,9 +12,8 @@ connectivity rule, so the freed fraction is the capacity available to later task
                         bias = replace by the mean, prune = replace by 0 (all with the exact cost and greedy order).
   clnp                  CLNP (Golkar et al. 2019): task A trained with an L1 penalty, then the neurons with the
                         lowest mean activation are pruned (one global threshold, swept; CLNP picks the largest
-                        threshold within a validation-accuracy margin, i.e. a point on this curve). Two penalties:
-                        clnpw = L1 on the trunk weights (as in the paper), clnpa = L1 on the activations. Also multi
-                        on the same L1-trained networks (<name>_net+multi): does sparsity training help merging too?
+                        threshold within a validation-accuracy margin, i.e. a point on this curve). The penalty is on
+                        the trunk weights, as in the paper (method clnpw@<penalty>), swept.
   eidetic               Eidetic-style (Dronen & Balestriero 2025): iterative structured pruning of 10 % of the
                         remaining neurons per layer by ||w_out||^2 E[h^2], one fine-tuning epoch after each step,
                         until the training accuracy is more than `margin` below the start; margin swept.
@@ -43,7 +42,7 @@ from method.stats import StatSource, forward_to
 N_REC = 16384   # task-A training inputs for the statistics (more than in the sequences: one task only)
 
 TAUS = [1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2, 0.1]
-L1S = {"clnpa": [3e-5, 1e-4, 3e-4, 1e-3], "clnpw": [1e-6, 3e-6, 1e-5, 3e-5]}
+L1W = [1e-6, 3e-6, 1e-5, 3e-5]     # CLNP weight penalties
 QUANTS = [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.9, 0.95, 0.98]
 MARGINS = [0.0025, 0.005, 0.01, 0.02, 0.05]
 
@@ -87,17 +86,17 @@ def clnp_prune(net0, tasks, q):
     return net, owners
 
 
-def train_A(tasks, seed, epochs, l1, device, l1w=0.0):
+def train_A(tasks, seed, epochs, device, l1w=0.0):
     set_seed(seed)
     net = SeqNet([5, 5]).to(device)
     owners = new_owners(net)
-    if l1 == 0 and l1w == 0:
+    if l1w == 0:
         train_projected(net, [*net.layers.parameters(), *net.heads[0].parameters()], tasks[0]["train"], 0, epochs,
                         seed, [], [])
     else:
         for o in owners:
             o.fill_(-1)
-        train_free(net, owners, tasks[0], 0, epochs, seed, l1=l1, l1w=l1w)
+        train_free(net, owners, tasks[0], 0, epochs, seed, l1w=l1w)
     return net
 
 
@@ -106,7 +105,7 @@ def main():
     p.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     p.add_argument("--parts", nargs="+", default=["rungs", "clnp", "eidetic"])
     p.add_argument("--epochs", type=int, default=10)
-    p.add_argument("--out", default="results/final/x1_pair.csv")
+    p.add_argument("--out", default="results/runs/scratch/pair.csv")
     args = p.parse_args()
     device = get_device()
     tasks = task_pair(device)
@@ -114,7 +113,7 @@ def main():
     rows = read_rows([args.out])
     done = {(int(r["seed"]), r["method"], r["param"]) for r in rows}
     for seed in args.seeds:
-        net = train_A(tasks, seed, args.epochs, 0.0, device)
+        net = train_A(tasks, seed, args.epochs, device)
         base = acc(net, tasks[0]["test"], 0)
         Z0 = Probe(tasks).logits(net, 0)
         print(f"seed {seed}: task A {base:.4f}", flush=True)
@@ -142,23 +141,18 @@ def main():
                 eidetic_prune(n2, ow, tasks[0], 0, m, step=0.05, ft_epochs=1, seed=seed)
                 add(point(n2, ow, tasks, Z0, base, "eidetic", f"{m:g}", seed, base))
         if "clnp" in args.parts:
-            for name, coefs in L1S.items():
-                for l1 in coefs:
-                    todo = [q for q in QUANTS if (seed, f"{name}@{l1:g}", f"{q:g}") not in done]
-                    todo_m = [tau for tau in TAUS if (seed, f"{name}_net+multi@{l1:g}", f"{tau:g}") not in done]
-                    if not todo and not todo_m:
-                        continue
-                    kw = {"l1": l1} if name == "clnpa" else {"l1": 0.0, "l1w": l1}
-                    nl = train_A(tasks, seed, args.epochs, device=device, **kw)
-                    a_l1 = acc(nl, tasks[0]["test"], 0)
-                    Zl = Probe(tasks).logits(nl, 0)
-                    print(f"  {name} {l1:g}: task A {a_l1:.4f}", flush=True)
-                    for q in todo:
-                        n2, ow = clnp_prune(nl, tasks, q)
-                        add(point(n2, ow, tasks, Zl, a_l1, f"{name}@{l1:g}", f"{q:g}", seed, base))
-                    for tau in todo_m:
-                        n2, ow = budgeted(nl, tasks, "multi", tau)
-                        add(point(n2, ow, tasks, Zl, a_l1, f"{name}_net+multi@{l1:g}", f"{tau:g}", seed, base))
+            for l1w in L1W:
+                name = f"clnpw@{l1w:g}"
+                todo = [q for q in QUANTS if (seed, name, f"{q:g}") not in done]
+                if not todo:
+                    continue
+                nl = train_A(tasks, seed, args.epochs, device, l1w=l1w)
+                a_l1 = acc(nl, tasks[0]["test"], 0)
+                Zl = Probe(tasks).logits(nl, 0)
+                print(f"  clnpw {l1w:g}: task A {a_l1:.4f}", flush=True)
+                for q in todo:
+                    n2, ow = clnp_prune(nl, tasks, q)
+                    add(point(n2, ow, tasks, Zl, a_l1, name, f"{q:g}", seed, base))
     print(f"\nwrote {out}")
 
 

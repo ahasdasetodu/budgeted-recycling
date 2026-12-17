@@ -24,7 +24,7 @@ from core.utils import set_seed
 @dataclass
 class RunConfig:
     """What is run, independent of the learner."""
-    bench: str = "permuted"     # permuted | split | pair
+    bench: str = "permuted"     # the task sequence (written to the result rows)
     n_tasks: int = 20
     epochs: int = 5
     width: float = 1.0          # multiplier on the hidden widths 1024 / 512 / 256

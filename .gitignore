@@ -27,3 +27,8 @@ docs/*.synctex.gz
 
 # Windows download metadata
 *:Zone.Identifier
+
+# Experiment outputs stay out of git (DVC later); only the generated figures and tables are tracked
+results/*
+!results/figures/
+!results/tables.md
